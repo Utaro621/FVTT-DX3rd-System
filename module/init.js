@@ -1348,6 +1348,7 @@ async function createConditionEffect(effect, options, userId) {
           ok: {
             label: "OK",
             callback: async (html) => {
+              if (!actor.effects.get(effect.id)) return;
               const inputValue = html.find("#tainted-value").val();  // 입력된 값 가져오기
               await actor.update({
                 "system.conditions.tainted.value": inputValue,  // 입력값 저장
@@ -1403,6 +1404,7 @@ async function createConditionEffect(effect, options, userId) {
             label: "OK",
             callback: async (html) => {
               // 선택된 토큰 이름 가져오기
+              if (!actor.effects.get(effect.id)) return;
               const selectedTokenName = html.find("#hatred-target").val();
               // 선택된 토큰의 이름을 actor의 conditions에 업데이트
               await actor.update({
@@ -1458,6 +1460,7 @@ async function createConditionEffect(effect, options, userId) {
             label: "OK",
             callback: async (html) => {
               // 선택된 토큰 이름 가져오기
+              if (!actor.effects.get(effect.id)) return;
               const selectedTokenName = html.find("#fear-target").val();
               // 선택된 토큰의 이름을 actor의 conditions에 업데이트
               await actor.update({
@@ -1528,7 +1531,9 @@ async function clearConditionEffect(effect, options, userId) {
 }
 
 Hooks.on("createActiveEffect", createConditionEffect);
-Hooks.on("deleteActiveEffect", clearConditionEffect);
+Hooks.on("deleteActiveEffect", (effect, options, userId) => {
+  if (!effect.disabled) return clearConditionEffect(effect, options, userId);
+});
 Hooks.on("updateActiveEffect", (effect, changes, options, userId) => {
   if (changes.disabled === true) return clearConditionEffect(effect, options, userId);
   if (changes.disabled === false) return createConditionEffect(effect, options, userId);

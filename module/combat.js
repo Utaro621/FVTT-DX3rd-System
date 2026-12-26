@@ -38,11 +38,11 @@ export class DX3rdCombat extends Combat {
     
   /** @Override */
   async rollInitiative(ids, {formula=null, updateTurn=true, messageOptions={}}={}) {
-    let startActorUUID = this.flags["dx3rd"].startActor;
-    let endActorUUID = this.flags["dx3rd"].endActor;
+    let startActorUUID = this.flags?.dx3rd?.startActor;
+    let endActorUUID = this.flags?.dx3rd?.endActor;
 
-    let startActor = await fromUuid(startActorUUID);
-    let endActor = await fromUuid(endActorUUID);
+    let startActor = startActorUUID ? await fromUuid(startActorUUID) : undefined;
+    let endActor = endActorUUID ? await fromUuid(endActorUUID) : undefined;
 
     // Structure input data
     ids = typeof ids === "string" ? [ids] : ids;
@@ -56,18 +56,18 @@ export class DX3rdCombat extends Combat {
     for ( let [i, id] of ids.entries() ) {
       // Get Combatant data (non-strictly)
       const combatant = this.combatants.get(id);
-      if ( !combatant?.isOwner ) return results;
+      if (!combatant?.isOwner || !combatant.actor) continue;
 
       // Produce an initiative roll for the Combatant
       const roll = combatant.getInitiativeRoll(formula);
       await roll.evaluate({async: true});
 
       let init = roll.total;
-      if (combatant.actorId == startActor.id)
+      if (combatant.actorId == startActor?.id)
         init = 999;
-      else if (combatant.actorId == endActor.id)
+      else if (combatant.actorId == endActor?.id)
         init = -999;
-      else if (combatant.actor.system.conditions.action_delay?.active)
+      else if (combatant.actor.system.conditions?.action_delay?.active)
         init = combatant.initiative ?? 0;
 
       updates.push({_id: id, initiative: init});
@@ -79,11 +79,12 @@ export class DX3rdCombat extends Combat {
 
     // Ensure the turn order remains with the same combatant
     if ( updateTurn && currentId ) {
-      await this.update({turn: this.turns.findIndex(t => t.id === currentId)});
+      const index = this.turns.findIndex(t => t.id === currentId);
+      if (index >= 0) await this.update({turn: index});
     }
 
-    // Create multiple chat messages
-    await ChatMessage.implementation.create(messages);
+    // Only create chat messages if there are any.
+    if (messages.length) await ChatMessage.implementation.create(messages);
     return this;
   }
 
@@ -102,7 +103,7 @@ export class DX3rdCombat extends Combat {
 
     let cn = a.name.localeCompare(b.name);   
     if ( cn !== 0 ) return cn;
-    return a.id - b.id;
+    return String(a.id).localeCompare(String(b.id));
   }
 
   /* -------------------------------------------- */	
@@ -119,17 +120,22 @@ export class DX3rdCombat extends Combat {
 
    /** @Override */
   async nextTurn() {
-    let startActorUUID = this.flags["dx3rd"].startActor;
-    let endActorUUID = this.flags["dx3rd"].endActor;
+    let startActorUUID = this.flags?.dx3rd?.startActor;
+    let endActorUUID = this.flags?.dx3rd?.endActor;
 
-    let startActor = await fromUuid(startActorUUID);
-    let endActor = await fromUuid(endActorUUID);
+    let startActor = startActorUUID ? await fromUuid(startActorUUID) : undefined;
+    let endActor = endActorUUID ? await fromUuid(endActorUUID) : undefined;
 
     let combatant = this.turns[this.turn];
-    if (combatant.actorId == startActor.id || combatant.actorId == endActor.id) {
+    if (!combatant?.actor) {
+      await super.nextTurn();
+      if (this.combatant?.actor) await this.initiative();
+      return this;
+    }
+    if (combatant.actorId == startActor?.id || combatant.actorId == endActor?.id) {
       await super.nextTurn();
       await this.initiative();
-    } else if (combatant.actor.system.conditions.action_delay?.active) {
+    } else if (combatant.actor.system.conditions?.action_delay?.active) {
       let actor = combatant.actor;
 
       let chatData = {
@@ -304,14 +310,15 @@ export class DX3rdCombat extends Combat {
   /* -------------------------------------------- */	
 
   async initiative() {
-    let startActorUUID = this.flags["dx3rd"].startActor;
-    let endActorUUID = this.flags["dx3rd"].endActor;
+    let startActorUUID = this.flags?.dx3rd?.startActor;
+    let endActorUUID = this.flags?.dx3rd?.endActor;
 
-    let startActor = await fromUuid(startActorUUID);
-    let endActor = await fromUuid(endActorUUID);
+    let startActor = startActorUUID ? await fromUuid(startActorUUID) : undefined;
+    let endActor = endActorUUID ? await fromUuid(endActorUUID) : undefined;
 
     const combatant = this.turns[this.turn];
-    let initCharacter = combatant.actorId === endActor.id ? game.i18n.localize("DX3rd.Null") : combatant.name;
+    if (!combatant?.actor) return;
+    let initCharacter = combatant.actorId === endActor?.id ? game.i18n.localize("DX3rd.Null") : combatant.name;
 
     let content = `
       <div class="dx3rd-roll">
@@ -324,7 +331,7 @@ export class DX3rdCombat extends Combat {
       </div>
     `
 
-    if (combatant.actorId !== startActor.id) {
+    if (combatant.actorId !== startActor?.id) {
       await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ alias: "GM" }),
         content: content,
@@ -338,8 +345,8 @@ export class DX3rdCombat extends Combat {
     this._dx3rdInitiativeTimer = setTimeout(() => {
       if (this.round !== round || this.combatant?.id !== combatantId ||
           !game.combats?.has(this.id)) return;
-      if (combatant.actorId === startActor.id) return;
-      const dialog = combatant.actorId === endActor.id ? this.startCleanupDialog() : this.startMainDialog();
+      if (combatant.actorId === startActor?.id) return;
+      const dialog = combatant.actorId === endActor?.id ? this.startCleanupDialog() : this.startMainDialog();
       void dialog.catch(error => console.error("DX3rd initiative dialog", error));
     }, 2000);
   }
@@ -347,21 +354,22 @@ export class DX3rdCombat extends Combat {
   /* -------------------------------------------- */	
 
   async resetTurn() {
-    let startActorUUID = this.flags["dx3rd"].startActor;
-    let startActor = await fromUuid(startActorUUID);
+    let startActorUUID = this.flags?.dx3rd?.startActor;
+    let startActor = startActorUUID ? await fromUuid(startActorUUID) : undefined;
 
     await this.rollAllNotDelayed();
-    let nextTurn = 0;
+    let nextTurn = -1;
     for (let [idx, turn] of this.turns.entries()) {
-      if (turn.actorId === startActor.id)
-        continue;
-      if (!isCombatantDefeated(turn) && !turn.actor.system.conditions.action_end?.active) {
+      if (!turn.actor || turn.actorId === startActor?.id) continue;
+      if (!isCombatantDefeated(turn) && !turn.actor.system.conditions?.action_end?.active) {
         nextTurn = idx;
         break;
       }
     }
-    await this.update({turn: nextTurn - 1});
-    await super.nextTurn();
+    if (nextTurn < 0) return this;
+    // Avoid a transient invalid turn (-1) and core skipping a different target.
+    await this.update({turn: nextTurn});
+    return this;
   }
 
   /* -------------------------------------------- */	
@@ -469,7 +477,7 @@ export class DX3rdCombat extends Combat {
 
   async rollAllNotDelayed(options) {
     const ids = this.combatants.reduce((ids, c) => {
-      if ( c.isOwner && ((c.initiative === null) || (!c.actor.system.conditions.action_delay?.active) ) ) ids.push(c.id);
+      if (c.isOwner && c.actor && ((c.initiative === null) || !c.actor.system.conditions?.action_delay?.active)) ids.push(c.id);
       return ids;
     }, []);
     return (await this.rollInitiative(ids, options));
@@ -513,6 +521,7 @@ export class DX3rdCombat extends Combat {
 
     for (let combatant of this.combatants) {
       let actor = combatant.actor;
+      if (!actor) continue;
 
       // lostHP 상태가 활성화되어 있는지 확인
       if (actor.system.conditions.lostHP?.active && !actor.system.conditions.defeated?.active) {
@@ -564,6 +573,7 @@ export class DX3rdCombat extends Combat {
 
     for (let combatant of this.combatants) {
       let actor = combatant.actor;
+      if (!actor) continue;
 
       // lostHP 상태가 활성화되어 있는지 확인
       if (actor.system.conditions.tainted?.active && !actor.system.conditions.defeated?.active) {
@@ -609,6 +619,7 @@ export class DX3rdCombat extends Combat {
 
     for (let combatant of this.combatants) {
       let actor = combatant.actor;
+      if (!actor) continue;
 
       // lostHP 상태가 활성화되어 있는지 확인
       if (actor.system.conditions.healing?.active && !actor.system.conditions.defeated?.active) {
@@ -653,6 +664,7 @@ export class DX3rdCombat extends Combat {
   async _dazed_off() {
     for (let combatant of this.combatants) {
       let actor = combatant.actor;
+      if (!actor) continue;
       let condition = actor.effects.find(e => conditionId(e) === "dazed");
       if (condition) {
         await condition.delete();
