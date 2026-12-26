@@ -806,7 +806,7 @@ export class DX3rdActor extends Actor {
         delete: true,
       };
 
-      await this.update({ [`data.attributes.skills.${key}`]: skill });
+      await this.update({ [`system.attributes.skills.${key}`]: skill });
     }
   }
 
@@ -968,7 +968,7 @@ export class DX3rdActor extends Actor {
 
     let deleteHatred = async () => {
       if (isAttack && this.system.conditions.hatred?.active) {
-        const effect = this.effects.find(e => (e.flags ?? e.data?.flags)?.dx3rd?.statusId === "hatred");
+        const effect = this.effects.find(e => e.flags?.dx3rd?.statusId === "hatred");
         if (effect) await effect.delete();
       }
     };
@@ -1484,10 +1484,10 @@ export class DX3rdActor extends Actor {
     let updates;
     if (isBar) {
       if (isDelta) value = Number(current.value) + value;
-      updates = { [`data.${attribute}.value`]: value };
+      updates = { [`system.${attribute}.value`]: value };
     } else {
       if (isDelta) value = Number(current) + value;
-      updates = { [`data.${attribute}`]: value };
+      updates = { [`system.${attribute}`]: value };
     }
 
     const allowed = Hooks.call(

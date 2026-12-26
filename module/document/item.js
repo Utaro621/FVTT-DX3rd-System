@@ -550,7 +550,7 @@ export class DX3rdItem extends Item {
         label: `${game.i18n.localize("DX3rd.Superier")}: ${game.i18n.localize("DX3rd.SubAction0")}`,
         callback: async () => {
           const actor = this.actor;
-          const effects = actor.items.filter(item => item.data.type === "effect");
+          const effects = actor.items.filter(item => item.type === "effect");
           const usedEffects = effects.filter(effect => effect.system.used.state > 0);
       
           if (usedEffects.length === 0) {
