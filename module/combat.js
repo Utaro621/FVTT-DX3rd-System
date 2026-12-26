@@ -1,3 +1,4 @@
+import { conditionId } from "./conditions.js";
 
 export class DX3rdCombat extends Combat {
   
@@ -655,7 +656,7 @@ export class DX3rdCombat extends Combat {
   async _dazed_off() {
     for (let combatant of this.combatants) {
       let actor = combatant.actor;
-      let condition = actor.effects.find(e => e.flags?.dx3rd?.statusId === "dazed");
+      let condition = actor.effects.find(e => conditionId(e) === "dazed");
       if (condition) {
         await condition.delete();
       }

@@ -18,7 +18,7 @@ import { DisableHooks } from "./disable-hooks.js";
 import { SocketController } from "./socket.js";
 import { DX3rdCombat } from "./combat.js";
 import { ActionCost } from "./action-cost.js";
-import { conditionId, conditionActor } from "./conditions.js";
+import { conditionId, conditionActor, otherConditionEffect, ensureConditionEffect } from "./conditions.js";
 
 /* -------------------------------------------- */
 /*  Foundry VTT Initialization                  */
@@ -1150,10 +1150,10 @@ Hooks.on("enterScene", (actor) => {
   enterDialog.render(true);
 });
 
-Hooks.on("createActiveEffect", async (effect, options, userId) => {
+async function createConditionEffect(effect, options, userId) {
   const actor = conditionActor(effect);
   const condition = conditionId(effect);
-  if (!actor || !condition || effect.disabled) return;
+  if (!actor || !condition || effect.disabled || otherConditionEffect(actor, effect, condition)) return;
 
   // 상태이상의 label이 "DX3rd.Berserk"인 경우에만 처리
   if (condition === "berserk") {
@@ -1196,6 +1196,7 @@ Hooks.on("createActiveEffect", async (effect, options, userId) => {
           ok: {
             label: "OK",
             callback: async (html) => {
+              if (!actor.effects.get(effect.id)) return;
               // 선택된 타입 가져오기
               const selectedType = html.find("#berserk-type").val();
               // 선택된 타입을 actor의 conditions에 업데이트
@@ -1206,11 +1207,11 @@ Hooks.on("createActiveEffect", async (effect, options, userId) => {
                 let lostHP = currentHP - afterHP;
 
                 await actor.update({ "system.attributes.hp.value": afterHP })
-                const effect = actor.effects.find(e => e.flags?.dx3rd?.statusId === "berserk");
+                const berserkEffect = actor.effects.find(e => conditionId(e) === "berserk");
 
-                if (effect) {
+                if (berserkEffect) {
                   // 'berserk' 상태가 이미 있을 경우 제거
-                  await effect.delete();
+                  await berserkEffect.delete();
                   console.log(`Removed berserk from token: ${actor.name}`);
                 }
 
@@ -1246,12 +1247,7 @@ Hooks.on("createActiveEffect", async (effect, options, userId) => {
                   type: CONST.CHAT_MESSAGE_TYPES.IC,
                 });
 
-                const token = actor.getActiveTokens()[0] || null;
-
-                const riger = CONFIG.statusEffects.find(e => e.id === "riger");
-                if (riger) {
-                  await token.toggleEffect(riger);
-                }
+                await ensureConditionEffect(actor, "riger");
 
                 console.log(`Applied berserk to token: ${actor.name}`);
               } 
@@ -1353,7 +1349,7 @@ Hooks.on("createActiveEffect", async (effect, options, userId) => {
     // 상태이상을 생성한 유저에 해당하는지 확인
     if (actor && game.user.id === userId) {
       // 현재 토큰을 제외한 다른 토큰들의 리스트 생성
-      let otherTokens = canvas.tokens.placeables.filter(token => token.actor && token.actor.id !== actor.id);
+      let otherTokens = canvas.tokens.placeables.filter(token => token.actor && token.actor.uuid !== actor.uuid);
       let tokenOptions = otherTokens.map(token => `<option value="${token.actor.name}">${token.actor.name}</option>`).join("");
 
       // 다이얼로그 생성 (드롭다운을 통해 토큰 선택)
@@ -1408,7 +1404,7 @@ Hooks.on("createActiveEffect", async (effect, options, userId) => {
     // 상태이상을 생성한 유저에 해당하는지 확인
     if (actor && game.user.id === userId) {
       // 현재 토큰을 제외한 다른 토큰들의 리스트 생성
-      let otherTokens = canvas.tokens.placeables.filter(token => token.actor && token.actor.id !== actor.id);
+      let otherTokens = canvas.tokens.placeables.filter(token => token.actor && token.actor.uuid !== actor.uuid);
       let tokenOptions = otherTokens.map(token => `<option value="${token.actor.name}">${token.actor.name}</option>`).join("");
 
       // 다이얼로그 생성 (드롭다운을 통해 토큰 선택)
@@ -1477,140 +1473,28 @@ Hooks.on("createActiveEffect", async (effect, options, userId) => {
       type: CONST.CHAT_MESSAGE_TYPES.IC,
     });
   }
-});
+}
 
-Hooks.on("deleteActiveEffect", async (effect) => {
+async function clearConditionEffect(effect, options, userId) {
   const actor = conditionActor(effect);
   const condition = conditionId(effect);
-  if (!actor || !condition) return;
+  if (!actor || !condition || otherConditionEffect(actor, effect, condition)) return;
+  const updates = { [`system.conditions.${condition}.active`]: false };
+  if (condition === "berserk") updates["system.conditions.berserk.type"] = "-";
+  if (condition === "tainted") updates["system.conditions.tainted.value"] = null;
+  if (["hatred", "fear"].includes(condition)) updates[`system.conditions.${condition}.target`] = null;
+  await actor.update(updates);
+  const label = game.i18n.localize(`DX3rd.${condition.charAt(0).toUpperCase() + condition.slice(1)}`);
+  await ChatMessage.create({
+    speaker: ChatMessage.getSpeaker({ alias: "GM" }),
+    content: `<div><strong>${label} ${game.i18n.localize("DX3rd.Clear")}</strong>: ${actor.name}</div>`,
+    type: CONST.CHAT_MESSAGE_TYPES.IC
+  });
+}
 
-  // 상태이상의 label이 "DX3rd.Berserk"인 경우에만 처리
-  if (condition === "berserk") {
-    // 상태 해제 시 값을 null로 설정
-    await actor.update({
-      "system.conditions.berserk.active": false,
-      "system.conditions.berserk.type": "-"
-    });
-
-    const effect = actor.effects.find(e => e.flags?.dx3rd?.statusId === condition);
-    if (effect) {
-      await effect.delete();
-    }
-
-    let content = `
-    <div>
-      <strong>${game.i18n.localize("DX3rd.Berserk")} ${game.i18n.localize("DX3rd.Clear")}</strong>: ${actor.name}
-    </div>
-    `
-
-    ChatMessage.create({
-      speaker: ChatMessage.getSpeaker({ alias: "GM" }), // GM으로 설정
-      content: content,
-      type: CONST.CHAT_MESSAGE_TYPES.IC,
-    });
-  }
-
-  // 상태이상의 label이 "DX3rd.Tainted"인 경우에만 처리
-  else if (condition === "tainted") {
-    // 상태 해제 시 값을 null로 설정
-    await actor.update({
-      "system.conditions.tainted.active": false,
-      "system.conditions.tainted.value": null
-    });
-
-    const effect = actor.effects.find(e => e.flags?.dx3rd?.statusId === condition);
-    if (effect) {
-      await effect.delete();
-    }
-
-    let content = `
-    <div>
-      <strong>${game.i18n.localize("DX3rd.Tainted")} ${game.i18n.localize("DX3rd.Clear")}</strong>: ${actor.name}
-    </div>
-    `
-
-    ChatMessage.create({
-      speaker: ChatMessage.getSpeaker({ alias: "GM" }), // GM으로 설정
-      content: content,
-      type: CONST.CHAT_MESSAGE_TYPES.IC,
-    });
-  }
-
-  // 상태이상의 label이 "DX3rd.Hatred"인 경우에만 처리
-  else if (condition === "hatred") {
-    // 상태 해제 시 값을 null로 설정
-    await actor.update({
-      "system.conditions.hatred.active": false,
-      "system.conditions.hatred.target": null
-    });
-
-    const effect = actor.effects.find(e => e.flags?.dx3rd?.statusId === condition);
-    if (effect) {
-      await effect.delete();
-    }
-
-    let content = `
-    <div>
-      <strong>${game.i18n.localize("DX3rd.Hatred")} ${game.i18n.localize("DX3rd.Clear")}</strong>: ${actor.name}
-    </div>
-    `
-
-    ChatMessage.create({
-      speaker: ChatMessage.getSpeaker({ alias: "GM" }), // GM으로 설정
-      content: content,
-      type: CONST.CHAT_MESSAGE_TYPES.IC,
-    });
-  }
-
-  // 상태이상의 label이 "DX3rd.Fear"인 경우에만 처리
-  else if (condition === "fear") {
-    // 상태 해제 시 값을 null로 설정
-    await actor.update({
-      "system.conditions.fear.active": false,
-      "system.conditions.fear.target": null
-    });
-
-    const effect = actor.effects.find(e => e.flags?.dx3rd?.statusId === condition);
-    if (effect) {
-      await effect.delete();
-    }
-
-    let content = `
-    <div>
-      <strong>${game.i18n.localize("DX3rd.Fear")} ${game.i18n.localize("DX3rd.Clear")}</strong>: ${actor.name}
-    </div>
-    `
-
-    ChatMessage.create({
-      speaker: ChatMessage.getSpeaker({ alias: "GM" }), // GM으로 설정
-      content: content,
-      type: CONST.CHAT_MESSAGE_TYPES.IC,
-    });
-  }
-
-  // 나머지 상태이상 처리
-  else {
-    await actor.update({
-      [`system.conditions.${condition}.active`]: false
-    });
-
-    const effect = actor.effects.find(e => e.flags?.dx3rd?.statusId === condition);
-    if (effect) {
-      await effect.delete();
-    }
-
-    let label = `${game.i18n.localize(`DX3rd.${condition.charAt(0).toUpperCase() + condition.slice(1)}`)}`;
-
-    let content = `
-    <div>
-      <strong>${label} ${game.i18n.localize("DX3rd.Clear")}</strong>: ${actor.name}
-    </div>
-    `
-
-    ChatMessage.create({
-      speaker: ChatMessage.getSpeaker({ alias: "GM" }), // GM으로 설정
-      content: content,
-      type: CONST.CHAT_MESSAGE_TYPES.IC,
-    });
-  }
+Hooks.on("createActiveEffect", createConditionEffect);
+Hooks.on("deleteActiveEffect", clearConditionEffect);
+Hooks.on("updateActiveEffect", (effect, changes, options, userId) => {
+  if (changes.disabled === true) return clearConditionEffect(effect, options, userId);
+  if (changes.disabled === false) return createConditionEffect(effect, options, userId);
 });

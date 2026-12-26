@@ -29,7 +29,7 @@ const callbacks = {};
 const registerEffectHooks = () => {
   globalThis.Hooks = {on:(name,fn)=>callbacks[name]=fn};
   const body = source("module/init.js");
-  new Function("conditionId","conditionActor",body.slice(body.indexOf('Hooks.on("createActiveEffect"')))(conditions.conditionId,conditions.conditionActor);
+  new Function(...Object.keys(conditions),body.slice(body.indexOf("async function createConditionEffect")))(...Object.values(conditions));
 };
 test("S-01: ignore ordinary Actor effects, unknown flags, and Item effects", async () => {
   registerEffectHooks();
@@ -42,4 +42,34 @@ test("S-01: ignore ordinary Actor effects, unknown flags, and Item effects", asy
     await callbacks.createActiveEffect(effect,{},"u");
     await callbacks.deleteActiveEffect(effect,{},"u");
   }
+});
+test("A-02: status resolution, duplicate effects, tokenless effect, existing data", async () => {
+  registerEffectHooks();
+  globalThis.game = {user:{id:"u"},i18n:{localize:s=>s}};
+  globalThis.ChatMessage = {getSpeaker:()=>({}),create:async()=>{}};
+  globalThis.CONST = {CHAT_MESSAGE_TYPES:{IC:1}};
+  const writes=[], creates=[];
+  const actor = {documentName:"Actor",name:"A",effects:[],update:async x=>writes.push(x),
+    createEmbeddedDocuments:async (type,data)=>creates.push([type,data])};
+  const first={parent:actor,id:"1",statuses:new Set(["riger"])};
+  const second={parent:actor,id:"2",flags:{dx3rd:{statusId:"riger"}}};
+  actor.effects=[first,second];
+  await callbacks.createActiveEffect(second,{},"u");
+  await callbacks.deleteActiveEffect(first,{},"u");
+  assert.equal(writes.length,0);
+  actor.effects=[];
+  await callbacks.deleteActiveEffect(second,{},"u");
+  assert.deepEqual(writes,[{"system.conditions.riger.active":false}]);
+  globalThis.CONFIG={statusEffects:[{id:"riger",label:"Riger",icon:"icon",flags:{dx3rd:{statusId:"riger"}}}]};
+  await conditions.ensureConditionEffect(actor,"riger");
+  assert.equal(creates[0][0],"ActiveEffect");
+  assert.equal(creates[0][1][0].name,"Riger");
+  assert.deepEqual(creates[0][1][0].statuses,["riger"]);
+  actor.effects=[second];
+  await conditions.ensureConditionEffect(actor,"riger");
+  assert.equal(creates.length,1);
+  const old=conditions.normalizeConditions({defeated:true,hatred:{active:true,target:"enemy"}});
+  assert.equal(old.defeated.active,true);
+  assert.equal(old.hatred.target,"enemy");
+  assert.equal(old.fly.active,false);
 });

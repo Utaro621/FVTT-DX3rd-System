@@ -31,7 +31,7 @@ console.log("PASS cancel and no-roll dialog");
 a=makeActor();assert.equal(await ActionCost.notify(a,"missing","roll"),false);
 assert.equal(ActionCost.register(a,"e","encroachment",5),true);assert.equal(ActionCost.register(a,"e","encroachment",7),false);await ActionCost.notify(a,"e","target");await Promise.all([ActionCost.notify(a,"e","roll"),ActionCost.notify(a,"e","roll")]);assert.equal(a.system.attributes.encroachment.value,105);assert.equal(ActionCost.legacy.size,0);
 console.log("PASS missing legacy key, duplicate register/notify, cleanup");
-const {DX3rdActor}=await import(url(sources["module/document/actor.js"]));
+const {DX3rdActor}=await import("../module/document/actor.js");
 a=makeActor(DX3rdActor);n=0;let result;a._getDiceData=()=>({dice:5+n,critical:10,add:7+n});a._onRollDice=async(t,opt)=>{result={...opt};};
 let create=()=>ActionCost.create(a,"encroachment",5,async()=>n++);
 const form=vals=>({find:k=>({val:()=>vals[k],is:()=>false})});
