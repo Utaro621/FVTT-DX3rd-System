@@ -18,7 +18,7 @@ export class DX3rdItem extends Item {
     let title = `<div class="title">${name}</div>`;
     title = `<img src="${this.img}" width="30" height="30">&nbsp&nbsp${title}`;
 
-    let content = `<div class="dx3rd-item-info" data-actor-id=${this.actor.id} data-item-id=${this.id}><h2 class="header">${title}</h2>`
+    let content = `<div class="dx3rd-item-info" data-actor-id="${this.actor.id}" data-actor-uuid="${this.actor.uuid}" data-item-id="${this.id}"><h2 class="header">${title}</h2>`
 
     if (this.type == "effect")
       content += await this._getEffectContent();

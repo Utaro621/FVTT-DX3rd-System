@@ -135,3 +135,26 @@ test("S-04: await cleanup before proceeding; no duplicate, empty or stale-round 
   ActionCost.notify=notify;
   assert.deepEqual(events,["commit","notify"]);
 });
+test("S-03: synthetic Actor UUID is preserved through chat and Socket; missing UUID never falls back", async () => {
+  const {resolveActor,chatActor} = await import("../module/actor-reference.js");
+  const {SocketController}=await import("../module/socket.js");
+  const base={id:"same",documentName:"Actor",isOwner:true};
+  const a={...base,uuid:"Scene.s.Token.a.Actor.same"};
+  const b={...base,uuid:"Scene.s.Token.b.Actor.same"};
+  globalThis.fromUuid=async uuid=>new Map([[a.uuid,a],[b.uuid,b],["Scene.s.Token.b",{actor:b}]]).get(uuid);
+  const calls=[];
+  let receive;
+  globalThis.game={actors:new Map([["same",base]]),user:{id:"owner"},socket:{on:(k,f)=>receive=f},
+    messages:new Map([["msg",{speaker:{scene:"s",token:"b",actor:"same"}}]])};
+  globalThis.Hooks={call:(...args)=>calls.push(args)};
+  assert.equal(await resolveActor({actorId:"same",actorUuid:b.uuid}),b);
+  assert.equal(await resolveActor({actorId:"same",actorUuid:"missing"}),undefined);
+  assert.equal(await resolveActor({actorId:"same"}),base);
+  assert.equal(await chatActor({actorId:"same"},{closest:()=>({dataset:{messageId:"msg"}})}),b);
+  SocketController.init();
+  await receive({id:"applyDamage",receiver:"owner",data:{actorId:"same",actorUuid:b.uuid,data:{},realDamage:30}});
+  assert.equal(calls[0][1].actor,b);
+  await receive({id:"applyDamage",receiver:"owner",data:{actorId:"same",actorUuid:"missing"}});
+  assert.equal(calls.length,1);
+  assert.match(source("module/document/item.js"),/data-actor-uuid="\$\{this.actor.uuid\}"/);
+});

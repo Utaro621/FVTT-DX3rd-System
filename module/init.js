@@ -18,6 +18,7 @@ import { DisableHooks } from "./disable-hooks.js";
 import { SocketController } from "./socket.js";
 import { DX3rdCombat } from "./combat.js";
 import { ActionCost } from "./action-cost.js";
+import { chatActor } from "./actor-reference.js";
 import { conditionId, conditionActor, otherConditionEffect, ensureConditionEffect } from "./conditions.js";
 
 /* -------------------------------------------- */
@@ -261,7 +262,7 @@ Hooks.on("getSceneControlButtons", function (controls) {
     visible: true,
     onClick: () => {
       if (game.user.character != null) {
-        let actor = game.actors.get(game.user.character.id);
+        let actor = game.user.character;
         Hooks.call("enterScene", actor);
       }
 
@@ -276,6 +277,7 @@ Hooks.on("getSceneControlButtons", function (controls) {
           receiver: user.id,
           data: {
             actorId: user.character.id,
+            actorUuid: user.character.uuid,
           },
         });
       }
@@ -386,8 +388,9 @@ async function chatListeners(html) {
   html.on("click", ".use-effect", async (ev) => {
     ev.preventDefault();
     const itemInfo = ev.currentTarget.closest(".dx3rd-item-info");
-    const actor = game.actors.get(itemInfo.dataset.actorId);
-    const item = actor.items.get(itemInfo.dataset.itemId);
+    const actor = await chatActor(itemInfo.dataset, itemInfo);
+    const item = actor?.items.get(itemInfo.dataset.itemId);
+    if (!item || actor.isOwner === false) return ui.notifications.warn("Actor or item unavailable");
 
     // 상태이상: 중압에 의한 오토액션 불가 //
     const timing = item.system.timing;
@@ -500,8 +503,9 @@ async function chatListeners(html) {
   html.on("click", ".use-combo", async (ev) => {
     ev.preventDefault();
     const itemInfo = ev.currentTarget.closest(".dx3rd-item-info");
-    const actor = game.actors.get(itemInfo.dataset.actorId);
-    const item = actor.items.get(itemInfo.dataset.itemId);
+    const actor = await chatActor(itemInfo.dataset, itemInfo);
+    const item = actor?.items.get(itemInfo.dataset.itemId);
+    if (!item || actor.isOwner === false) return ui.notifications.warn("Actor or item unavailable");
 
     // 상태이상: 중압에 의한 오토액션 불가 //
     const timing = item.system.timing;
@@ -629,8 +633,9 @@ async function chatListeners(html) {
   html.on("click", ".use-spell", async (ev) => {
     ev.preventDefault();
     const itemInfo = ev.currentTarget.closest(".dx3rd-item-info");
-    const actor = game.actors.get(itemInfo.dataset.actorId);
-    const item = actor.items.get(itemInfo.dataset.itemId);
+    const actor = await chatActor(itemInfo.dataset, itemInfo);
+    const item = actor?.items.get(itemInfo.dataset.itemId);
+    if (!item || actor.isOwner === false) return ui.notifications.warn("Actor or item unavailable");
 
     const title = item.name;
     const rollType = item.system.roll;
@@ -700,8 +705,9 @@ async function chatListeners(html) {
   html.on("click", ".use-psionic", async (ev) => {
     ev.preventDefault();
     const itemInfo = ev.currentTarget.closest(".dx3rd-item-info");
-    const actor = game.actors.get(itemInfo.dataset.actorId);
-    const item = actor.items.get(itemInfo.dataset.itemId);
+    const actor = await chatActor(itemInfo.dataset, itemInfo);
+    const item = actor?.items.get(itemInfo.dataset.itemId);
+    if (!item || actor.isOwner === false) return ui.notifications.warn("Actor or item unavailable");
 
     // 상태이상: 중압에 의한 오토액션 불가 //
     const timing = item.system.timing;
@@ -819,8 +825,9 @@ async function chatListeners(html) {
     const runAction = async () => { 
       ev.preventDefault();
       const itemInfo = ev.currentTarget.closest(".dx3rd-item-info");
-      const actor = game.actors.get(itemInfo.dataset.actorId);
-      const item = actor.items.get(itemInfo.dataset.itemId);
+      const actor = await chatActor(itemInfo.dataset, itemInfo);
+      const item = actor?.items.get(itemInfo.dataset.itemId);
+      if (!item || actor.isOwner === false) return ui.notifications.warn("Actor or item unavailable");
   
       // hatred 상태 이상 시 조건 확인
       if (actor.system.conditions.hatred?.active) {
@@ -892,8 +899,8 @@ async function chatListeners(html) {
     ev.preventDefault();
     const data = ev.currentTarget.dataset;
 
-    const actorId = data.actorid;
-    const actor = game.actors.get(actorId);
+    const actor = await chatActor({actorUuid: data.actorUuid, actorId: data.actorid}, ev.currentTarget);
+    if (!actor || actor.isOwner === false) return ui.notifications.warn("Actor unavailable");
 
     const attack = Number(data.attack);
     const damage = Number(data.damage);
@@ -1002,7 +1009,7 @@ async function chatListeners(html) {
   });
 
   html.on("click", ".apply-damage", async (ev) => {
-    event.preventDefault();
+    ev.preventDefault();
     const dataset = ev.currentTarget.dataset;
     const damage = Number(dataset.damage);
     const ignoreArmor = dataset.ignoreArmor == "true";
@@ -1011,6 +1018,7 @@ async function chatListeners(html) {
     const targets = game.users.get(game.user.id).targets;
     for (var target of targets) {
       let actor = target.actor;
+      if (!actor) continue;
       let actorData = actor.system;
       let realDamage = damage;
 
@@ -1019,12 +1027,21 @@ async function chatListeners(html) {
         if (
           user.active &&
           user.character != null &&
-          user.character.id === actor.id
+          user.character.id === actor.id &&
+          actor.testUserPermission(user, "OWNER")
         ) {
           share = user.id;
           break;
         }
 
+      if (share === game.user.id && !actor.isOwner) {
+        const owner = game.users.find(u => u.active && actor.testUserPermission(u, "OWNER"));
+        if (!owner) {
+          ui.notifications.warn("No active owner for damage target");
+          continue;
+        }
+        share = owner.id;
+      }
       if (share == game.user.id)
         Hooks.call("applyDamage", { actor, data: { data, realDamage } });
       else {
@@ -1034,6 +1051,7 @@ async function chatListeners(html) {
           receiver: share,
           data: {
             actorId: actor.id,
+            actorUuid: actor.uuid,
             data,
             realDamage,
           },
@@ -1056,8 +1074,9 @@ async function chatListeners(html) {
   html.on("click", ".titus", async (ev) => {
     ev.preventDefault();
     const itemInfo = ev.currentTarget.closest(".dx3rd-item-info");
-    const actor = game.actors.get(itemInfo.dataset.actorId);
-    const item = actor.items.get(itemInfo.dataset.itemId);
+    const actor = await chatActor(itemInfo.dataset, itemInfo);
+    const item = actor?.items.get(itemInfo.dataset.itemId);
+    if (!item || actor.isOwner === false) return ui.notifications.warn("Actor or item unavailable");
 
     await item.setTitus();
   });
@@ -1065,8 +1084,9 @@ async function chatListeners(html) {
   html.on("click", ".sublimation", async (ev) => {
     ev.preventDefault();
     const itemInfo = ev.currentTarget.closest(".dx3rd-item-info");
-    const actor = game.actors.get(itemInfo.dataset.actorId);
-    const item = actor.items.get(itemInfo.dataset.itemId);
+    const actor = await chatActor(itemInfo.dataset, itemInfo);
+    const item = actor?.items.get(itemInfo.dataset.itemId);
+    if (!item || actor.isOwner === false) return ui.notifications.warn("Actor or item unavailable");
 
     await item.setSublimation();
   });
@@ -1074,11 +1094,12 @@ async function chatListeners(html) {
   html.on("click", ".use-item", async (event) => {
     event.preventDefault();
     const itemInfo = event.currentTarget.closest(".dx3rd-item-info");
-    const actor = game.actors.get(itemInfo.dataset.actorId);
-    const item = actor.items.get(itemInfo.dataset.itemId);
+    const actor = await chatActor(itemInfo.dataset, itemInfo);
+    const item = actor?.items.get(itemInfo.dataset.itemId);
+    if (!item || actor.isOwner === false) return ui.notifications.warn("Actor or item unavailable");
 
     if (item.system.used.disable != "notCheck") {
-      let max = item.system.used.max + (used.level ? item.system.quantity : 0);
+      let max = item.system.used.max + (item.system.used.level ? item.system.quantity : 0);
       if (item.system.used.state >= max) {
         ui.notifications.info(`Do not use this item: ${item.name}`);
         return;
@@ -1090,7 +1111,7 @@ async function chatListeners(html) {
 }
 
 Hooks.on("applyDamage", ({ actor, data }) => {
-  new DefenseDialog(actor, data).render(true);
+  if (actor?.isOwner) new DefenseDialog(actor, data).render(true);
 });
 
 Hooks.on("enterScene", (actor) => {

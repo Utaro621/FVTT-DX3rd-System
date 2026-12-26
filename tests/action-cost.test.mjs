@@ -13,7 +13,7 @@ globalThis.CONST={CHAT_MESSAGE_TYPES:{ROLL:1}};globalThis.CONFIG={sounds:{dice:"
 globalThis.Roll=class {constructor(raw){if(raw==="bad")throw Error("bad formula");this.total=4;}async roll(){} async render(){return "";}};
 globalThis.Actor=class {};globalThis.Hooks={on:(k,f)=>hooks[k]=f,once:()=>{},call:()=>{}};
 globalThis.Dialog=class {constructor(data){this.data=data;}render(){dialogs.push(this);return this;}};
-function makeActor(cls=Actor){const a=new cls();a.id="actor";a.uuid="Actor.actor";a.name="TEST";a.system={conditions:{},attributes:{encroachment:{value:100},hp:{value:5},add:{melee:0},skills:{}}};a.items=new Map();a.effects=[];a.update=async u=>{await new Promise(r=>setTimeout(r,1));for(const [k,v] of Object.entries(u)){const [, , field]=k.split("."); if(a.system.attributes[field])a.system.attributes[field].value=v;}};return a;}
+function makeActor(cls=Actor){const a=new cls();a.documentName="Actor";a.id="actor";a.uuid="Actor.actor";a.name="TEST";a.system={conditions:{},attributes:{encroachment:{value:100},hp:{value:5},add:{melee:0},skills:{}}};a.items=new Map();a.effects=[];a.update=async u=>{await new Promise(r=>setTimeout(r,1));for(const [k,v] of Object.entries(u)){const [, , field]=k.split("."); if(a.system.attributes[field])a.system.attributes[field].value=v;}};return a;}
 let a=makeActor(),n=0,rolls=0;let action=ActionCost.create(a,"encroachment","5",async()=>n++);
 await Promise.all([action.confirm(async()=>rolls++),action.confirm(async()=>rolls++)]);
 assert.equal(a.system.attributes.encroachment.value,105);assert.equal(n,1);assert.equal(rolls,1);
@@ -55,8 +55,8 @@ new Function(initBody);
 const begin=init.indexOf("async function chatListeners(html)");
 const end=init.indexOf('Hooks.on("applyDamage"',begin);
 const listeners={};
-const register = new Function("ActionCost","WeaponDialog",init.slice(begin,end)+"\nreturn chatListeners;");
-const chatListeners=register(ActionCost, class {});
+const register = new Function("ActionCost","WeaponDialog","chatActor",init.slice(begin,end)+"\nreturn chatListeners;");
+const chatListeners=register(ActionCost, class {}, (await import("../module/actor-reference.js")).chatActor);
 await chatListeners({on:(evt,selector,callback)=>{listeners[selector]=callback;}});
 a=makeActor();n=0;game.actors={get:()=>a};game.user.targets=[];
 a.rollDice=async(t,o)=>{opts=o};

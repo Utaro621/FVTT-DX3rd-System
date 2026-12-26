@@ -962,7 +962,7 @@ export class DX3rdActor extends Actor {
     // attack 버튼에서 추가 기능이 필요한 경우 처리
     if ("attack" in diceOptions) {
       let attack = Number(attributes.attack.value) + diceOptions.attack.value;
-      content += `<button class="chat-btn calc-damage" data-attack="${attack}" data-damage="${attributes.attack.dice}" data-fear="${diceOptions.fearChecked?-2:0}" data-actorid="${this.id}">${game.i18n.localize(
+      content += `<button class="chat-btn calc-damage" data-attack="${attack}" data-damage="${attributes.attack.dice}" data-fear="${diceOptions.fearChecked?-2:0}" data-actorid="${this.id}" data-actor-uuid="${this.uuid}">${game.i18n.localize(
         "DX3rd.DamageRoll"
       )}</button>`;
     }

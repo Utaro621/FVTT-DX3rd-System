@@ -1,14 +1,16 @@
+import { resolveActor } from "./actor-reference.js";
 export class SocketController {
     
   static init() {
     /** Damage */
-    game.socket.on("system.dx3rd", ({id, sender, receiver, data}) => {
+    game.socket.on("system.dx3rd", async ({id, sender, receiver, data}) => {
       if (game.user.id != receiver)
         return;
       
       switch (id) {
         case "applyDamage":
-          let actor = game.actors.get(data.actorId);
+          const actor = await resolveActor(data);
+          if (!actor?.isOwner) return;
           Hooks.call("applyDamage", {
             actor, 
             data: {
@@ -20,7 +22,8 @@ export class SocketController {
           break;
               
         case "enterScene":
-          let a = game.actors.get(data.actorId);
+          const a = await resolveActor(data);
+          if (!a?.isOwner) return;
           Hooks.call("enterScene", a);
 
           break;
