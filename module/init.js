@@ -267,7 +267,7 @@ Hooks.on("getSceneControlButtons", function (controls) {
 
       let share = game.user.id;
       let users = game.users.filter(
-        (u) => u.active && u.character != null && u.character.id !== share
+        (u) => u.active && u.character != null && u.id !== share
       );
       for (let user of users) {
         game.socket.emit("system.dx3rd", {
@@ -284,7 +284,8 @@ Hooks.on("getSceneControlButtons", function (controls) {
   });
 });
 
-Hooks.on("deleteCombat", async function (data, delta) {
+Hooks.on("deleteCombat", async function (data, options, userId) {
+  if (game.user.id !== userId) return;
   let actors = data.turns.reduce((acc, i) => {
     acc.push(i.actor);
     return acc;
@@ -293,7 +294,8 @@ Hooks.on("deleteCombat", async function (data, delta) {
   Hooks.call("afterCombat", actors);
 });
 
-Hooks.on("updateCombat", async function (data, delta) {
+Hooks.on("updateCombat", async function (data, delta, options, userId) {
+  if (game.user.id !== userId) return;
   if (data.round == 0) return;
 
   if (delta.round != undefined) {
@@ -1151,6 +1153,7 @@ Hooks.on("enterScene", (actor) => {
 });
 
 async function createConditionEffect(effect, options, userId) {
+  if (game.user.id !== userId) return;
   const actor = conditionActor(effect);
   const condition = conditionId(effect);
   if (!actor || !condition || effect.disabled || otherConditionEffect(actor, effect, condition)) return;
@@ -1476,6 +1479,7 @@ async function createConditionEffect(effect, options, userId) {
 }
 
 async function clearConditionEffect(effect, options, userId) {
+  if (game.user.id !== userId) return;
   const actor = conditionActor(effect);
   const condition = conditionId(effect);
   if (!actor || !condition || otherConditionEffect(actor, effect, condition)) return;

@@ -33,6 +33,7 @@ const registerEffectHooks = () => {
 };
 test("S-01: ignore ordinary Actor effects, unknown flags, and Item effects", async () => {
   registerEffectHooks();
+  globalThis.game = {user:{id:"u"}};
   const actor = {documentName:"Actor", update:()=>assert.fail("unrelated effect updated Actor")};
   for (const effect of [
     {parent:actor,flags:{}},
@@ -72,4 +73,21 @@ test("A-02: status resolution, duplicate effects, tokenless effect, existing dat
   assert.equal(old.defeated.active,true);
   assert.equal(old.hatred.target,"enemy");
   assert.equal(old.fly.active,false);
+});
+test("S-02: only originating client mutates condition data", async () => {
+  registerEffectHooks();
+  const writes=[], chats=[];
+  globalThis.game={user:{id:"observer"},i18n:{localize:s=>s}};
+  globalThis.ChatMessage={getSpeaker:()=>({}),create:async x=>chats.push(x)};
+  globalThis.CONST={CHAT_MESSAGE_TYPES:{IC:1}};
+  const actor={documentName:"Actor",effects:[],update:async x=>writes.push(x)};
+  const effect={id:"r",parent:actor,flags:{dx3rd:{statusId:"riger"}}};
+  await callbacks.createActiveEffect(effect,{},"owner");
+  await callbacks.deleteActiveEffect(effect,{},"owner");
+  assert.equal(writes.length,0);
+  game.user.id="owner";
+  await callbacks.createActiveEffect(effect,{},"owner");
+  await callbacks.deleteActiveEffect(effect,{},"owner");
+  assert.deepEqual(writes,[{"system.conditions.riger.active":true},{"system.conditions.riger.active":false}]);
+  assert.equal(chats.length,2);
 });

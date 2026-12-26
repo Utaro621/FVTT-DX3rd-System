@@ -684,6 +684,7 @@ export class DX3rdActor extends Actor {
       userId
     );
 
+    if (game.user.id !== userId || collection !== "items") return;
     for (let doc of documents) {
       if (
         doc.type == "effect" ||
@@ -694,7 +695,7 @@ export class DX3rdActor extends Actor {
       )
         continue;
 
-      this._addSkill(doc.system.skills);
+      if (doc.system.skills) void this._addSkill(doc.system.skills).catch(console.error);
     }
   }
 
@@ -718,6 +719,7 @@ export class DX3rdActor extends Actor {
       userId
     );
 
+    if (game.user.id !== userId || collection !== "items") return;
     for (let doc of documents) {
       if (
         doc.type == "effect" ||
@@ -728,7 +730,7 @@ export class DX3rdActor extends Actor {
       )
         continue;
 
-      this._addSkill(doc.system.skills);
+      if (doc.system.skills) void this._addSkill(doc.system.skills).catch(console.error);
     }
   }
 
@@ -1460,7 +1462,8 @@ Hooks.on("preUpdateActor", async (actor, updateData) => {
 
 // 전투불능 자동화 //
 
-Hooks.on("updateActor", async (actor, updateData) => {
+Hooks.on("updateActor", async (actor, updateData, options, userId) => {
+  if (game.user.id !== userId) return;
   // HP 값이 업데이트된 경우
   if (hasProperty(updateData, "system.attributes.hp.value")) {
     let newHp = getProperty(updateData, "system.attributes.hp.value");
