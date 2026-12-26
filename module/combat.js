@@ -1,3 +1,4 @@
+import { DisableHooks } from "./disable-hooks.js";
 import { conditionId } from "./conditions.js";
 
 export class DX3rdCombat extends Combat {
@@ -242,6 +243,7 @@ export class DX3rdCombat extends Combat {
 
     // 기본 라운드 이동 처리 호출
     await super.nextRound();
+    await DisableHooks.waitCombat(this);
     await this.countRounds();
     await this.rollAllNotDelayed();
   }

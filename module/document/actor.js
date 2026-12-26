@@ -1,3 +1,5 @@
+import { DisableHooks } from "../disable-hooks.js";
+import { ActionCost } from "../action-cost.js";
 import { conditionId, normalizeConditions } from "../conditions.js";
 export class DX3rdActor extends Actor {
   async _preCreate(data, options, user) {
@@ -965,7 +967,7 @@ export class DX3rdActor extends Actor {
       )}</button>`;
     }
 
-    ChatMessage.create(
+    await ChatMessage.create(
       {
         speaker: ChatMessage.getSpeaker({ actor: this }),
         content: content,
@@ -978,12 +980,12 @@ export class DX3rdActor extends Actor {
 
     // 기타 후처리 로직
     if ("key" in diceOptions) {
-      await Hooks.call("updateActorCost", this, diceOptions.key, "roll");
+      await ActionCost.notifyAndBroadcast(this, diceOptions.key, "roll");
     }
 
-    if (rollType == "major") Hooks.call("afterMajor", this);
+    if (rollType == "major") await DisableHooks.run("afterMajor", this);
     else if (rollType == "reaction" || rollType == "dodge")
-      Hooks.call("afterReaction", this);
+      await DisableHooks.run("afterReaction", this);
 
     await this.update({
       "system.attributes.sublimation.dice": 0,
@@ -1133,12 +1135,7 @@ export class DX3rdActor extends Actor {
               );
             }
             if ("key" in diceOptions) {
-              await Hooks.call(
-                "updateActorCost",
-                this,
-                diceOptions.key,
-                "roll"
-              );
+              await ActionCost.notifyAndBroadcast(this, diceOptions.key, "roll");
             };
             await this.update({
               "system.attributes.sublimation_casting_dice.value": 0

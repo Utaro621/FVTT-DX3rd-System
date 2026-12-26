@@ -1,3 +1,4 @@
+import { DisableHooks } from "../disable-hooks.js";
 
 export class DefenseDialog extends Dialog {
   constructor(actor, data, options) {
@@ -17,11 +18,11 @@ export class DefenseDialog extends Dialog {
             let defense = this.getDefense();
             let {life, realDamage} = this.calcDefenseDamage(defense);
         
-            Hooks.call("afterReaction", this.actor);
+            await DisableHooks.run("afterReaction", this.actor);
             
             await this.actor.update({"system.attributes.hp.value": life});
             let chatData = {"content": this.actor.name + " (" + realDamage + ")", "speaker": ChatMessage.getSpeaker({ actor: this.actor })};
-            ChatMessage.create(chatData);
+            await ChatMessage.create(chatData);
           }
         }
       },

@@ -226,8 +226,8 @@ Hooks.once("ready", async function () {
 Hooks.on("setActorCost", (actor, key, type, cost) => {
   if (!ActionCost.register(actor, key, type, cost)) ui.notifications.warn("Action cost already pending");
 });
-Hooks.on("updateActorCost", (actor, key, usage) => {
-  ActionCost.notify(actor, key, usage);
+Hooks.on("updateActorCost", (actor, key, usage, handled) => {
+  if (handled !== ActionCost.handled) void ActionCost.notify(actor, key, usage);
 });
 Hooks.on("cancelActorCost", (actor, key) => {
   const id = ActionCost.legacyKey(actor, key);
@@ -284,28 +284,23 @@ Hooks.on("getSceneControlButtons", function (controls) {
   });
 });
 
-Hooks.on("deleteCombat", async function (data, options, userId) {
-  if (game.user.id !== userId) return;
-  let actors = data.turns.reduce((acc, i) => {
-    acc.push(i.actor);
-    return acc;
-  }, []);
-
-  Hooks.call("afterCombat", actors);
+Hooks.on("preUpdateCombat", (combat, changes, options) => {
+  if (changes.round !== undefined) options.dx3rdPreviousRound = combat.round;
 });
 
-Hooks.on("updateCombat", async function (data, delta, options, userId) {
+Hooks.on("deleteCombat", (combat, options, userId) => {
   if (game.user.id !== userId) return;
-  if (data.round == 0) return;
+  return DisableHooks.trackCombat(combat, () =>
+    DisableHooks.run("afterCombat", combat.turns.map(c => c.actor)));
+});
 
-  if (delta.round != undefined) {
-    let actors = data.turns.reduce((acc, i) => {
-      acc.push(i.actor);
-      return acc;
-    }, []);
-
-    Hooks.call("afterRound", actors);
-  }
+Hooks.on("updateCombat", (combat, changes, options, userId) => {
+  if (game.user.id !== userId || changes.round === undefined) return;
+  const previous = options.dx3rdPreviousRound ?? combat.previous?.round;
+  // Do not treat starting combat or rewinding as ending a round.
+  if (!(previous >= 1 && combat.round > previous)) return;
+  return DisableHooks.trackCombat(combat, () =>
+    DisableHooks.run("afterRound", combat.turns.map(c => c.actor)));
 });
 
 async function createItemMacro(dropData, slot) {

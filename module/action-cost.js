@@ -3,6 +3,13 @@ export class ActionCost {
   static queues = new Map();
   static legacy = new Map();
   static nextId = 0;
+  static handled = Symbol("DX3rd cost notification handled");
+
+  static async notifyAndBroadcast(actor, key, usage) {
+    const result = await this.notify(actor, key, usage);
+    Hooks.callAll("updateActorCost", actor, key, usage, this.handled);
+    return result;
+  }
 
   static actorKey(actor) { return actor.uuid ?? actor.id; }
 
