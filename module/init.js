@@ -31,7 +31,8 @@ import { conditionId, conditionActor, otherConditionEffect, ensureConditionEffec
 Hooks.once("init", async function () {
 
   // 기본 상태이상 초기화
-  CONFIG.statusEffects = [];
+  CONFIG.statusEffects = CONFIG.statusEffects.filter(effect =>
+    effect.id === CONFIG.specialStatusEffects?.DEFEATED);
 
   // 새로운 상태이상 추가
   CONFIG.statusEffects.push({

@@ -1,3 +1,4 @@
+import { prepareHPUpdate, syncCombatantDefeated } from "../combat-state.js";
 import { DisableHooks } from "../disable-hooks.js";
 import { ActionCost } from "../action-cost.js";
 import { conditionId, normalizeConditions } from "../conditions.js";
@@ -1439,38 +1440,6 @@ export class DX3rdActor extends Actor {
   }
 }
 
-// 변이폭주: 흡혈 자동화 //
-Hooks.on("preUpdateActor", async (actor, updateData) => {
-  // 조건: berserk 상태가 활성화되어 있고, berserk의 타입이 bloodsucking인 경우
-  if (actor.system.conditions.berserk?.active && actor.system.conditions.berserk.type === "bloodsucking") {
-    // HP 변동이 있는지 확인
-    if (updateData.system?.attributes?.hp?.value !== undefined) {
-      const currentHP = actor.system.attributes.hp.value;
-      const newHP = updateData.system.attributes.hp.value;
-      
-      // HP가 상승했을 경우 이를 방지 (현재 HP보다 새로운 HP가 높을 때)
-      if (newHP > currentHP) {
-        updateData.system.attributes.hp.value = currentHP; // HP 변동을 막음
-        ui.notifications.info("HP cannot increase while in Berserk: Bloodsucking.");
-      }
-    }
-  }
-});
-
-// 전투불능 자동화 //
-
-Hooks.on("updateActor", async (actor, updateData, options, userId) => {
-  if (game.user.id !== userId) return;
-  // HP 값이 업데이트된 경우
-  if (hasProperty(updateData, "system.attributes.hp.value")) {
-    let newHp = getProperty(updateData, "system.attributes.hp.value");
-
-    // HP가 0 이하로 떨어졌을 경우
-    if (newHp <= 0) {
-      await actor.update({ "system.conditions.defeated.active": true });
-    } else {
-      // HP가 0보다 크면 상태 해제
-      await actor.update({ "system.conditions.defeated.active": false });
-    }
-  }
-});
+// Keep HP and the DX3rd defeated state in one synchronous document update.
+Hooks.on("preUpdateActor", prepareHPUpdate);
+Hooks.on("updateActor", syncCombatantDefeated);

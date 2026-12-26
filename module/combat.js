@@ -1,3 +1,4 @@
+import { isCombatantDefeated } from "./combat-state.js";
 import { DisableHooks } from "./disable-hooks.js";
 import { conditionId } from "./conditions.js";
 
@@ -354,7 +355,7 @@ export class DX3rdCombat extends Combat {
     for (let [idx, turn] of this.turns.entries()) {
       if (turn.actorId === startActor.id)
         continue;
-      if (!turn.defeated && !turn.actor.system.conditions.action_end?.active) {
+      if (!isCombatantDefeated(turn) && !turn.actor.system.conditions.action_end?.active) {
         nextTurn = idx;
         break;
       }
