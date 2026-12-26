@@ -24,3 +24,22 @@ test("A-01: skill and token attribute writes use system paths", async () => {
   ]);
   assert.match(source("module/document/item.js"),/item\.type === "effect"/);
 });
+const conditions = await import("../module/conditions.js");
+const callbacks = {};
+const registerEffectHooks = () => {
+  globalThis.Hooks = {on:(name,fn)=>callbacks[name]=fn};
+  const body = source("module/init.js");
+  new Function("conditionId","conditionActor",body.slice(body.indexOf('Hooks.on("createActiveEffect"')))(conditions.conditionId,conditions.conditionActor);
+};
+test("S-01: ignore ordinary Actor effects, unknown flags, and Item effects", async () => {
+  registerEffectHooks();
+  const actor = {documentName:"Actor", update:()=>assert.fail("unrelated effect updated Actor")};
+  for (const effect of [
+    {parent:actor,flags:{}},
+    {parent:actor,flags:{dx3rd:{statusId:"unknown"}}},
+    {parent:{documentName:"Item"},flags:{dx3rd:{statusId:"riger"}}}
+  ]) {
+    await callbacks.createActiveEffect(effect,{},"u");
+    await callbacks.deleteActiveEffect(effect,{},"u");
+  }
+});

@@ -18,6 +18,7 @@ import { DisableHooks } from "./disable-hooks.js";
 import { SocketController } from "./socket.js";
 import { DX3rdCombat } from "./combat.js";
 import { ActionCost } from "./action-cost.js";
+import { conditionId, conditionActor } from "./conditions.js";
 
 /* -------------------------------------------- */
 /*  Foundry VTT Initialization                  */
@@ -1150,8 +1151,9 @@ Hooks.on("enterScene", (actor) => {
 });
 
 Hooks.on("createActiveEffect", async (effect, options, userId) => {
-  let actor = effect.parent;  // 상태이상이 적용된 액터
-  let condition = effect.flags?.dx3rd?.statusId;
+  const actor = conditionActor(effect);
+  const condition = conditionId(effect);
+  if (!actor || !condition || effect.disabled) return;
 
   // 상태이상의 label이 "DX3rd.Berserk"인 경우에만 처리
   if (condition === "berserk") {
@@ -1478,8 +1480,9 @@ Hooks.on("createActiveEffect", async (effect, options, userId) => {
 });
 
 Hooks.on("deleteActiveEffect", async (effect) => {
-  let actor = effect.parent;  // 상태이상이 해제된 액터
-  let condition = effect.flags?.dx3rd?.statusId; // 상태이상 확인
+  const actor = conditionActor(effect);
+  const condition = conditionId(effect);
+  if (!actor || !condition) return;
 
   // 상태이상의 label이 "DX3rd.Berserk"인 경우에만 처리
   if (condition === "berserk") {
