@@ -108,9 +108,10 @@ export class DX3rdCombat extends Combat {
 
    /** @Override */
   async startCombat() {
-    this.rollAll();
+    await this.rollAll();
     await super.startCombat();
-    this.countRounds();
+    await this.countRounds();
+    return this;
   }
 
   /* -------------------------------------------- */
@@ -135,7 +136,7 @@ export class DX3rdCombat extends Combat {
         speaker: ChatMessage.getSpeaker({ actor: actor }),
         content: `${game.i18n.localize("DX3rd.ActionEnd")}: ${actor.name}`
       };
-      ChatMessage.create(chatData);
+      await ChatMessage.create(chatData);
 
       await actor.update({"system.conditions.action_end.active": true});
       
@@ -144,6 +145,7 @@ export class DX3rdCombat extends Combat {
       await this.initiative();
     } else {
       // 다이얼로그 생성
+      const round = this.round, combatantId = combatant.id;
       new Dialog({
         title: "Turn End",
         content: `
@@ -153,6 +155,8 @@ export class DX3rdCombat extends Combat {
           endAction: {
             label: game.i18n.localize("DX3rd.ActionEnd"),
             callback: async () => {
+              if (this.round !== round || this.combatant?.id !== combatantId ||
+                  !game.combats?.has(this.id)) return;
               let thisCombatant = combatant;
               let actor = thisCombatant.actor
 
@@ -161,7 +165,7 @@ export class DX3rdCombat extends Combat {
                 speaker: ChatMessage.getSpeaker({ actor: actor }),
                 content: `${game.i18n.localize("DX3rd.ActionEnd")}: ${actor.name}`
               };
-              ChatMessage.create(chatData);
+              await ChatMessage.create(chatData);
 
               // 행동 종료 상태 업데이트
               await actor.update({
@@ -177,6 +181,8 @@ export class DX3rdCombat extends Combat {
             label: game.i18n.localize("DX3rd.ActionDelay"),
             callback: async () => {
 
+              if (this.round !== round || this.combatant?.id !== combatantId ||
+                  !game.combats?.has(this.id)) return;
               let thisCombatant = combatant;
               let actor = thisCombatant.actor;
 
@@ -185,7 +191,7 @@ export class DX3rdCombat extends Combat {
                 speaker: ChatMessage.getSpeaker({ actor: actor }),
                 content: `${game.i18n.localize("DX3rd.ActionDelay")}: ${actor.name}`
               };
-              ChatMessage.create(chatData);
+              await ChatMessage.create(chatData);
 
               // 행동 대기 상태 업데이트
               await actor.update({
@@ -223,7 +229,7 @@ export class DX3rdCombat extends Combat {
 
    /** @Override */
   async previousTurn() {
-    super.previousTurn();
+    await super.previousTurn();
 
     await this.resetTurn();
     await this.initiative();
@@ -234,8 +240,8 @@ export class DX3rdCombat extends Combat {
    /** @Override */
   async nextRound() {
     // 모든 컴배턴트의 액션 종료와 대기 상태를 초기화
-    for (let combatant of this.combatants) {
-      await combatant.actor.update({
+    for (const actor of DisableHooks.uniqueActors(this.combatants.map(c => c.actor))) {
+      await actor.update({
         "system.conditions.action_end.active": false,
         "system.conditions.action_delay.active": false
       });
@@ -268,7 +274,7 @@ export class DX3rdCombat extends Combat {
       </div>
     `
 
-    ChatMessage.create({
+    await ChatMessage.create({
       speaker: ChatMessage.getSpeaker({ alias: "GM" }),  // 여기서 GM으로 설정
       content: content,
       type: CONST.CHAT_MESSAGE_TYPES.IC,
@@ -304,7 +310,7 @@ export class DX3rdCombat extends Combat {
       </div>
     `
 
-    ChatMessage.create({
+    await ChatMessage.create({
       speaker: ChatMessage.getSpeaker({ alias: "GM" }),  // 여기서 GM으로 설정
       content: content,
       type: CONST.CHAT_MESSAGE_TYPES.IC,
@@ -344,15 +350,16 @@ export class DX3rdCombat extends Combat {
       });
     }
 
-    setTimeout(() => {
-      if (combatant.actorId === startActor.id) {
-        return;
-      } else if (combatant.actorId === endActor.id) {
-        this.startCleanupDialog();  // 클린업 프로세스 실행
-      } else {
-        this.startMainDialog();  // 메인 프로세스 실행
-      }
-    }, 2000); // 2초 정도의 텀을 두고 다이얼로그 호출
+    clearTimeout(this._dx3rdInitiativeTimer);
+    const round = this.round;
+    const combatantId = combatant.id;
+    this._dx3rdInitiativeTimer = setTimeout(() => {
+      if (this.round !== round || this.combatant?.id !== combatantId ||
+          !game.combats?.has(this.id)) return;
+      if (combatant.actorId === startActor.id) return;
+      const dialog = combatant.actorId === endActor.id ? this.startCleanupDialog() : this.startMainDialog();
+      void dialog.catch(error => console.error("DX3rd initiative dialog", error));
+    }, 2000);
   }
   
   /* -------------------------------------------- */	
@@ -378,6 +385,7 @@ export class DX3rdCombat extends Combat {
   /* -------------------------------------------- */	
 
   async startMainDialog() {
+    const round = this.round, combatantId = this.combatant?.id;
     let content = `
       <div>${game.i18n.localize("DX3rd.InitiativeCharacter")}: ${this.combatant.name}</div><hr>
       <div style="display: flex; flex-direction: column;">
@@ -392,6 +400,8 @@ export class DX3rdCombat extends Combat {
       close: () => { },
       render: html => {
         html.find(".macro-button").click(async ev => {
+          if (this.round !== round || this.combatant?.id !== combatantId ||
+              !game.combats?.has(this.id)) return;
           let action = parseInt(ev.currentTarget.dataset.action);
           switch (action) {
             case 1:
@@ -405,7 +415,7 @@ export class DX3rdCombat extends Combat {
                   </div>
                 </div>
               `
-              ChatMessage.create({
+              await ChatMessage.create({
                 speaker: ChatMessage.getSpeaker({ alias: "GM" }),
                 content: message,
                 type: CONST.CHAT_MESSAGE_TYPES.IC,
@@ -426,6 +436,7 @@ export class DX3rdCombat extends Combat {
   }
 
   async startCleanupDialog() {
+    const round = this.round, combatantId = this.combatant?.id;
     let content = `
       <div style="display: flex; flex-direction: column;">
         <button class="macro-button" data-action="1">${game.i18n.localize("DX3rd.CleanupStart")}</button>
@@ -439,6 +450,8 @@ export class DX3rdCombat extends Combat {
       close: () => { },
       render: html => {
         html.find(".macro-button").click(async ev => {
+          if (this.round !== round || this.combatant?.id !== combatantId ||
+              !game.combats?.has(this.id)) return;
           let action = parseInt(ev.currentTarget.dataset.action);
           switch (action) {
             case 1:
@@ -449,12 +462,12 @@ export class DX3rdCombat extends Combat {
                   </div></h2><hr>
                 </div>
               `
-              ChatMessage.create({
+              await ChatMessage.create({
                 speaker: ChatMessage.getSpeaker({ alias: "GM" }),
                 content: message,
                 type: CONST.CHAT_MESSAGE_TYPES.IC,
               });
-              this.cleanup_trigger();
+              await this.cleanup_trigger();
               break;
             case 2:
               await this.resetTurn();
@@ -484,7 +497,7 @@ export class DX3rdCombat extends Combat {
 
   async setup_trigger() {
     const prefix_macro = "trigger_setup_";
-    this.run_prefix_macros(prefix_macro);
+    await this.run_prefix_macros(prefix_macro);
   }
 
   async main_close_trigger() {
@@ -497,7 +510,7 @@ export class DX3rdCombat extends Combat {
     await this._healingHP();
 
     const prefix_macro = "trigger_cleanup_";
-    this.run_prefix_macros(prefix_macro);
+    await this.run_prefix_macros(prefix_macro);
   }
 
   /* -------------------------------------------- */	
@@ -600,7 +613,7 @@ export class DX3rdCombat extends Combat {
         </div>
       `;
 
-      ChatMessage.create({
+      await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ alias: "GM" }), // GM으로 설정
         content: messageContent,
         type: CONST.CHAT_MESSAGE_TYPES.IC,
@@ -646,7 +659,7 @@ export class DX3rdCombat extends Combat {
           </div>
         `;
 
-      ChatMessage.create({
+      await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ alias: "GM" }), // GM으로 설정
         content: messageContent,
         type: CONST.CHAT_MESSAGE_TYPES.IC,

@@ -158,3 +158,21 @@ test("S-03: synthetic Actor UUID is preserved through chat and Socket; missing U
   assert.equal(calls.length,1);
   assert.match(source("module/document/item.js"),/data-actor-uuid="\$\{this.actor.uuid\}"/);
 });
+test("A-03: combat waits for initiative, core transition and setup/cleanup macros", async () => {
+  const events=[];
+  Combat.prototype.startCombat=async function(){events.push("start");return this;};
+  Combat.prototype.previousTurn=async function(){await Promise.resolve();events.push("previous");};
+  const {DX3rdCombat}=await import("../module/combat.js");
+  const c=new DX3rdCombat();
+  c.rollAll=async()=>{await Promise.resolve();events.push("initiative");};
+  c.countRounds=async()=>{await Promise.resolve();events.push("setup");};
+  c.resetTurn=async()=>events.push("reset");
+  c.initiative=async()=>events.push("dialog");
+  await c.startCombat();
+  await c.previousTurn();
+  assert.deepEqual(events,["initiative","start","setup","previous","reset","dialog"]);
+  c.run_prefix_macros=async prefix=>{await Promise.resolve();events.push(prefix);};
+  c._dazed_off=async()=>events.push("dazed");c._taintedDamage=async()=>events.push("tainted");c._healingHP=async()=>events.push("healing");
+  await c.setup_trigger();await c.cleanup_trigger();
+  assert.deepEqual(events.slice(6),["trigger_setup_","dazed","tainted","healing","trigger_cleanup_"]);
+});
