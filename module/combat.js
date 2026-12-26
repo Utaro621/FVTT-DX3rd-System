@@ -258,30 +258,11 @@ export class DX3rdCombat extends Combat {
 
    /** @Override */
   async endCombat() {
-    // 모든 컴배턴트를 반복하면서 행동 종료와 대기 상태를 초기화
-    for (let combatant of this.combatants) {
-      await combatant.actor.update({
-        "system.conditions.action_end.active": false,
-        "system.conditions.action_delay.active": false
-      });
-    }
-
-    let content = `
-      <div class="dx3rd-roll">
-        <h2 class="header"><div class="title width-100">
-          ${game.i18n.localize("DX3rd.CombatEnd")}
-        </div></h2><hr>
-      </div>
-    `
-
-    await ChatMessage.create({
-      speaker: ChatMessage.getSpeaker({ alias: "GM" }),  // 여기서 GM으로 설정
-      content: content,
-      type: CONST.CHAT_MESSAGE_TYPES.IC,
-    });
-
-    // 기본 전투 종료 처리 호출
-    super.endCombat();
+    // The core method asks for confirmation. Only the actual delete hook
+    // performs cleanup; canceling the dialog leaves all state untouched.
+    const result = await super.endCombat();
+    await DisableHooks.waitCombat(this);
+    return result;
   }
 
   /* -------------------------------------------- */	

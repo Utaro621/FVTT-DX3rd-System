@@ -292,8 +292,22 @@ Hooks.on("preUpdateCombat", (combat, changes, options) => {
 
 Hooks.on("deleteCombat", (combat, options, userId) => {
   if (game.user.id !== userId) return;
-  return DisableHooks.trackCombat(combat, () =>
-    DisableHooks.run("afterCombat", combat.turns.map(c => c.actor)));
+  const actors = DisableHooks.uniqueActors(combat.turns.map(c => c.actor));
+  clearTimeout(combat._dx3rdInitiativeTimer);
+  return DisableHooks.trackCombat(combat, async () => {
+    for (const actor of actors) {
+      await actor.update({
+        "system.conditions.action_end.active": false,
+        "system.conditions.action_delay.active": false
+      });
+    }
+    await DisableHooks.run("afterCombat", actors);
+    await ChatMessage.create({
+      speaker: ChatMessage.getSpeaker({ alias: "GM" }),
+      content: `<div class="dx3rd-roll"><h2 class="header"><div class="title width-100">${game.i18n.localize("DX3rd.CombatEnd")}</div></h2><hr></div>`,
+      type: CONST.CHAT_MESSAGE_TYPES.IC
+    });
+  });
 });
 
 Hooks.on("updateCombat", (combat, changes, options, userId) => {

@@ -176,3 +176,26 @@ test("A-03: combat waits for initiative, core transition and setup/cleanup macro
   await c.setup_trigger();await c.cleanup_trigger();
   assert.deepEqual(events.slice(6),["trigger_setup_","dazed","tainted","healing","trigger_cleanup_"]);
 });
+test("A-04: canceled endCombat changes nothing, confirmed deletion cleans up once", async () => {
+  const handlers={}, log=[];
+  const {DisableHooks}=await import("../module/disable-hooks.js");
+  const {DX3rdCombat}=await import("../module/combat.js");
+  globalThis.Hooks={on:(k,f)=>handlers[k]=f,callAll:(k,...a)=>handlers[k]?.(...a)};
+  DisableHooks.init();
+  const body=source("module/init.js");
+  new Function("DisableHooks",body.slice(body.indexOf('Hooks.on("preUpdateCombat"'),body.indexOf("async function createItemMacro")))(DisableHooks);
+  globalThis.game={user:{id:"gm"},i18n:{localize:s=>s}};
+  globalThis.ChatMessage={getSpeaker:()=>({}),create:async()=>log.push("chat")};
+  globalThis.CONST={CHAT_MESSAGE_TYPES:{IC:1}};
+  const c=new DX3rdCombat();
+  const actor={uuid:"Actor.a",items:[],system:{attributes:{applied:{}}},update:async x=>log.push(x)};
+  c.turns=[{actor},{actor}];
+  Combat.prototype.endCombat=async function(){return false;};
+  await c.endCombat();
+  assert.deepEqual(log,[]);
+  Combat.prototype.endCombat=async function(){handlers.deleteCombat(this,{},"gm");return true;};
+  await c.endCombat();
+  assert.deepEqual(log,[{"system.conditions.action_end.active":false,"system.conditions.action_delay.active":false},"chat"]);
+  await handlers.deleteCombat(c,{},"observer");
+  assert.equal(log.length,2);
+});
